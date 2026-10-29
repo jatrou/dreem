@@ -1,0 +1,11 @@
+Dreem 2 self-hosted OTA kit
+Copyright 2026 Dreem 2 Recovery Research contributors
+
+Project-authored source, documentation and configuration are licensed under
+Apache-2.0; see LICENSE. The vendor firmware is third-party material and is
+not relicensed under Apache-2.0. See firmware/README.md for provenance.
+
+The Android helper implements the existing Dreem BLE protocol. Its fixed
+protocol AES constants are not a recipient's device or Wi-Fi credentials.
+No operator credentials, signing private keys, recordings or lab recovery
+access keys are included.

@@ -1,0 +1,11 @@
+/private/
+/.venv/
+/firmware/*.bz2
+/android/dist/
+/android/build/
+/android/*.keystore
+__pycache__/
+*.pyc
+/GUIDE.html
+/MANIFEST.json
+/SHA256SUMS
