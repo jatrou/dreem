@@ -1,5 +1,9 @@
 # Dreem 2 Raw Data Recovery Reference
 
+This is a historical investigation record. For the later self-hosted OTA
+route and its verification limits, use [the recovery kit](../recovery-kit/README.md).
+The firmware characteristic map below has been corrected using later evidence.
+
 Updated: 2026-07-06
 
 This file is the consolidated handoff for the Dreem 2 raw-data recovery work. It preserves the durable facts, tested outcomes, operational constraints, and next steps another owner needs to continue the investigation.
@@ -64,7 +68,7 @@ Operational constraints:
 - Do not resume charger/fingerbot loops, Pixel automation, or repeated wake toggles without explicit current permission.
 - Prefer one-shot checks with short timeouts and cleanup traps.
 - Do not blindly fuzz or write unknown BLE characteristics.
-- Do not casually trigger firmware-update characteristics such as `D706` without a valid package, recovery plan, and explicit approval.
+- Do not trigger system firmware installation (`D703`) without a verified intended package and a recovery plan. D706 only declares the mobile-app version.
 - Do not repeat report/backend fetch loops that are known to return the same compact report.
 - Do not print secret values, backend response bodies, auth tokens, passwords, Wi-Fi values, signed URLs, or credential files.
 
@@ -377,10 +381,11 @@ Known characteristic roles:
 | D601 | Set time |
 | D701 | Root firmware version read |
 | D702 | App compatibility read |
+| D703 | System firmware installation; little-endian uint32 value 1 |
 | D704 | Firmware status notify |
 | D705 | Real firmware version read |
-| D706 | Set mobile version / firmware flow write; do not loop casually |
-| D707 | Firmware update start write |
+| D706 | Set mobile-app version; not an installation trigger |
+| D707 | Quick-sound/content update; not system firmware installation |
 | D708/D709 | Version/hardware reads; D709 hardware version |
 | D901 | User ID write |
 | D902 | Server URL config write |
@@ -750,7 +755,7 @@ Do not spend more time on these without new evidence:
 - Plain power/button/charger/fingerbot SDP attempts without physically shorting TP10 to GND.
 - D007/D008 passive reads.
 - Blind BLE fuzzing or writes to unknown characteristics.
-- D706 firmware trigger loops without firmware bytes and a recovery plan.
+- Repeated D703 firmware triggers without verified firmware bytes and a recovery plan; D706 is not an installation trigger.
 - App firmware URL greps or direct S3 fetches without a newly discovered signed URL.
 - Backend content/config route sweeps without a new token/account state or endpoint clue.
 - Local D902 rewrite attempts unless a new accepted server URL format or trust-store bypass is found.

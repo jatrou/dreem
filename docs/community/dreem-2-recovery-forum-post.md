@@ -1,5 +1,8 @@
 # Dreem 2 Raw Data / Root Recovery Attempts So Far
 
+Historical draft: later OTA work and the corrected D703 system-firmware
+procedure are documented in [the reusable recovery kit](../../recovery-kit/README.md).
+
 Updated: 2026-07-06
 
 This is a human-readable summary of a long attempt to recover either root access or the raw overnight `.h5` data file from my own Dreem 2 headset. I am posting this so other Dreem owners/researchers can avoid repeating dead ends and maybe suggest new paths.
@@ -475,7 +478,7 @@ These paths are likely spent unless someone brings new evidence:
 - Plain power/button SDP attempts without physically shorting TP10 to GND.
 - D007/D008 passive reads.
 - Blind BLE fuzzing/writes to unknown characteristics.
-- D706 firmware trigger loops without firmware bytes and a recovery plan.
+- Repeated D703 firmware triggers without verified firmware bytes and a recovery plan; D706 declares the mobile-app version.
 - App firmware URL greps/direct S3 fetches without a newly discovered signed URL.
 - Local D902 rewrite attempts unless someone can show the exact accepted server URL format or trust-store bypass.
 - SSH brute force/auth guessing/user enumeration.

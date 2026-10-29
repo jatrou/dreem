@@ -1091,7 +1091,7 @@ public class MainActivity extends Activity {
             }
         }
         if (triggerFirmwareUpdate) {
-            enqueueWrite(0xd706, "startFirmwareUpdate", firmwareUpdatePayload(firmwareUpdateValue));
+            enqueueWrite(0xd703, "startFirmwareUpdate", firmwareUpdatePayload(firmwareUpdateValue));
             enqueueDelay("waitAfterFirmwareUpdateTrigger", 30000);
             enqueueRead(0xd701, "firmwareRealVersionAfterTrigger", false);
             enqueueRead(0xd705, "firmwareRootVersionAfterTrigger", false);

@@ -1,5 +1,10 @@
 # Dreem 2 raw-data and root-recovery research
 
+For the reusable self-hosted OTA package and corrected **D703** firmware
+procedure, start with [the recovery kit](recovery-kit/README.md). The research
+history below predates the later successful OTA work and is not a current
+setup guide. D706 declares the mobile-app version; D707 updates sound/content.
+
 **Disclaimer:** All documentation was written by Codex GPT-5.6-Sol and AI was used extensively, though not exclusively, throughout this project.
 
 This repository documents an effort to recover filesystem access or a full-fidelity overnight recording from a Dreem 2 EEG headband. It brings together maintained recovery tools, hardware notes, protocol research, prepared i.MX6ULL payloads, evidence summaries, and observations from approaches that did not work under the conditions tested.
