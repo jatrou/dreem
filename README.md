@@ -1,197 +1,73 @@
-# Dreem 2 raw-data and root-recovery research
+# Dreem 2 root recovery and raw-data acquisition
 
-**Disclaimer:** All documentation was written by Codex GPT-5.6-Sol and AI was used extensively, though not exclusively, throughout this project.
+**Persistent root access and raw-recording recovery were achieved on the tested Dreem 2.** This repository now documents the working firmware-update route, the tools needed to reproduce it on an owned headset, and the subsequent storage acquisition and data recovery.
 
-This repository documents an effort to recover filesystem access or a full-fidelity overnight recording from a Dreem 2 EEG headband. It brings together maintained recovery tools, hardware notes, protocol research, prepared i.MX6ULL payloads, evidence summaries, and observations from approaches that did not work under the conditions tested.
+The successful route used BLE to redirect the firmware API to an operator-controlled HTTPS endpoint. The normal updater accepted a repacked production firmware bundle, which provided a persistent root recovery shell. That access enabled eMMC imaging, recovery of deleted native recordings, and conversion into a lossless HDF5 recovery container.
 
-> **Current result:** root/filesystem access has not been obtained, and a genuine overnight Dreem `.h5` recording has not been recovered. The BLE, companion-app, and backend paths tested so far returned compact `reporting_v2.data` payloads rather than identifiable raw EEG.
+**Start with the [full replication guide](REPLICATION_GUIDE.md).** It includes prerequisites, exact commands, expected results, verification gates, cleanup, and troubleshooting. Physical probing, chip removal, and password guessing were not needed for the successful route.
 
-These are bounded experimental results, not proof that every path has been discovered or exhausted. Different hardware revisions, firmware, account states, timing, tools, or interpretations may lead to different outcomes.
+## What was recovered
 
-The work is scoped to an owner-operated device and local research environment. This is a technical research archive, not a turnkey rooting tool or a supported consumer application.
-
-[![Dreem 2 mainboard photographs](hardware/dreem-2-mainboard-photo-contact-sheet.jpg)](hardware/README.md)
-
-## Why this exists
-
-Dreem 2 appears to record and process sleep data on an embedded Linux system rather than acting like a simple live-streaming BLE sensor. The recovery target is therefore one of the following:
-
-- authenticated root or filesystem access to the owner's headset;
-- a verified raw overnight HDF5 recording from its internal storage; or
-- a read-only storage image from which HDF5 content can be identified and recovered.
-
-Compact companion-app reports, hypnograms, and low-rate preview data are useful for understanding the protocol, but they are not substitutes for the native raw recording.
-
-A recovered raw file would enable independent EEG inspection, sleep-stage validation, and downstream session/epoch/hypnogram pipelines. Those uses remain out of scope until the source recording is actually recovered and its schema is verified.
-
-## Status at a glance
-
-| Area | Result | Practical implication |
-| --- | --- | --- |
-| Root/filesystem access | Not obtained | No direct access to internal recordings yet |
-| Raw overnight HDF5 | Not recovered | The primary research objective remains open |
-| BLE/app reports | Recovered | They contain compact `reporting_v2.data`, not raw EEG |
-| Bluetooth Classic reports | Recovered | They expose the same compact report surface |
-| Backend report routes | Tested | No hidden raw object was found in the tested account state |
-| LAN SSH | Service observed, no authentication | Credential guessing and broad enumeration are stopped |
-| Physical SDP entry | Not reliably achieved | A human-applied TP10-to-GND boot condition is one promising next path |
-| U-Boot/UMS payloads | Prepared, not proven on-device | Available for a future controlled SDP recovery window |
-| HDF5 carving | Tooling prepared | Ready for a read-only storage image if one becomes available |
-
-The concise evidence behind these statements is in the [evidence summary](docs/evidence-summary.md). A detailed technical narrative, constraints, attempt history, and candidate next action are in the [Dreem 2 recovery reference](docs/dreem-2-recovery-reference.md).
-
-## Start here
-
-| If you want to... | Read this |
+| Result | What it establishes |
 | --- | --- |
-| Understand the outcome in a few minutes | [Evidence summary](docs/evidence-summary.md) |
-| Review the detailed investigation history | [Dreem 2 recovery reference](docs/dreem-2-recovery-reference.md) |
-| Plan another physical recovery attempt | [Documented physical next action and hard constraints](docs/dreem-2-recovery-reference.md#current-best-next-action) |
-| Find a reusable recovery or protocol utility | [Maintained tools](tools/README.md) |
-| Inspect prepared UUU, U-Boot, OCRAM, or OpenOCD assets | [Hardware recovery assets](recovery/README.md) |
-| Identify board areas and test points | [Hardware images](hardware/README.md) |
-| Understand the Android helper projects | [Helper applications](apps/README.md) |
-| Review one-off backend and security probes | [Experiments](experiments/README.md) |
-| Check external research and upstream projects | [Public references](docs/references.md) |
-| Consult the original device documentation | [Dreem 2 user manual](docs/dreem-2-user-manual.pdf) |
+| Persistent UID-0 shell | Root access returned after reboot on the tested recovery firmware |
+| Full readable eMMC user area and both boot areas | Offline access to the filesystem and deleted storage contents; RPMB is not an ordinary readable block region |
+| Deleted native recording data | Targeted ext4 recovery and gzip/tar analysis recovered data beyond the compact app report |
+| Four-channel EEG and accompanying sensor streams | The observed native EEG layout is float32 at 250 Hz; the guide records the other stream layouts and their limits |
+| Byte-preserving HDF5 export | Decoded matrices plus every original source file and its hash in the `dreem-native-recovery-h5` format |
 
-## Findings so far
+The HDF5 output is a documented recovery format. It does **not** claim compatibility with the retired Dreem cloud export schema, and truncated recordings must remain identified as partial. BLE preview notifications and `reporting_v2.data` reports are separate from these stored raw recordings.
 
-### Tested report paths returned processed data
+These device results are documented in the supplied recovery procedure. Reproducibility on other hardware revisions, firmware versions, or backend account states is not established. The repository's automated tests exercise the tools using synthetic fixtures; they do not flash a headset or reproduce the hardware recovery.
 
-In the configurations examined, BLE report characteristics, Bluetooth Classic report IDs, companion-app storage, and tested backend routes returned the same small report format. Retrieved archives contained `reporting_v2.data`; no HDF5 structure or full-fidelity EEG channels were identified in those samples.
+## Follow the recovery workflow
 
-Repeating those exact report-download experiments under the same conditions may have limited value, but different firmware, account state, commands, timing, or newly discovered protocol behavior could produce different results. The relevant observations are summarized under [BLE report path](docs/evidence-summary.md#ble-report-path) and [backend/report/dataupload](docs/evidence-summary.md#backend--report--dataupload).
+1. [Prepare an isolated host, private workspace, and authorized device session](REPLICATION_GUIDE.md#1-required-equipment-and-isolation).
+2. [Acquire and verify production firmware](REPLICATION_GUIDE.md#2-reconstruct-the-backend-identity-and-firmware-protocol).
+3. [Build a recovery bundle with your own key](REPLICATION_GUIDE.md#3-build-and-verify-the-recovery-firmware).
+4. [Serve it through a restricted, one-shot HTTPS endpoint](REPLICATION_GUIDE.md#4-deploy-a-trusted-https-endpoint-safely).
+5. [Redirect D902, release BLE, verify the complete download, and trigger D707](REPLICATION_GUIDE.md#5-redirect-the-headset-over-ble).
+6. [Verify root access and persistence, then remove the temporary public endpoint](REPLICATION_GUIDE.md#6-establish-root-access).
+7. [Acquire storage](REPLICATION_GUIDE.md#7-acquire-every-readable-storage-region), [recover native records](REPLICATION_GUIDE.md#8-recover-deleted-recordings-after-a-factory-reset), and [convert and verify them](REPLICATION_GUIDE.md#9-native-stream-layout-and-hdf5-conversion).
 
-### A promising route: physical recovery
-
-Based on the evidence gathered so far, a comparatively promising next experiment is to force the i.MX6ULL into Serial Downloader Protocol using the suspected physical boot condition, then proceed conservatively:
-
-```text
-TP10-to-GND during attach/power-up
-              |
-              v
-      i.MX6ULL SDP enumeration
-              |
-              v
-       non-persistent triage
-              |
-              v
-      accepted U-Boot UMS image
-              |
-              v
-       read-only storage image
-              |
-              v
-       HDF5 signature carving
-```
-
-The orchestration and recovery components for that path are:
-
-1. [`dreem_physical_sdp_window.py`](tools/dreem_physical_sdp_window.py) for a controlled, operator-assisted SDP window.
-2. [`dreem_sdp_recovery_watch.py`](tools/dreem_sdp_recovery_watch.py) to detect the expected recovery USB device.
-3. [`dreem_sdp_triage.py`](tools/dreem_sdp_triage.py) and the [`imx-usb` configurations](recovery/imx-usb/) for non-persistent inspection.
-4. The prepared [`U-Boot UMS assets`](recovery/u-boot/ums-boot-assets/) for storage exposure experiments.
-5. [`dreem_ums_dump_watch.py`](tools/dreem_ums_dump_watch.py) to detect and optionally image a newly exposed mass-storage device.
-6. [`dreem_h5_carve.py`](tools/dreem_h5_carve.py) to scan an image for HDF5 signatures and validate candidates with `h5ls`.
-
-Read the [physical SDP/UMS evidence](docs/evidence-summary.md#physical-sdp--ums) and the full [hard constraints](docs/dreem-2-recovery-reference.md#hard-constraints) before connecting or powering hardware.
+The tested final image provides an **unauthenticated raw TCP root shell on port 2224** because the vendor Dropbear service stalled before its SSH banner. It is not SSH, despite the historical firmware-builder filename. Restrict access to the analysis host on an isolated LAN before installation, never forward that port publicly, and retain that isolation while the recovery image is installed. See the guide before running any update or acquisition command.
 
 ## Repository map
 
-| Path | Contents |
+| Path | Purpose |
 | --- | --- |
-| [`docs/`](docs/) | Consolidated recovery narrative, evidence summary, references, device manual, and community draft |
-| [`tools/`](tools/README.md) | Maintained SDP, UMS, HDF5, Bluetooth Classic, and ATT utilities |
-| [`tests/`](tests/) | Unit tests for the maintained Python recovery utilities |
-| [`recovery/`](recovery/README.md) | i.MX6ULL configs, OCRAM probes, UUU scripts, OpenOCD config, and U-Boot UMS assets |
-| [`apps/`](apps/README.md) | Independent Android helpers and the privileged BLE-helper Magisk module |
-| [`experiments/`](experiments/README.md) | One-off backend, authentication, capture, and historical security probes |
-| [`hardware/`](hardware/README.md) | Mainboard photographs, component/test-point closeups, and the FCC construction-photo exhibit |
-| [`third-party/`](third-party/README.md) | Small, attributed snapshots of directly relevant upstream projects |
+| [REPLICATION_GUIDE.md](REPLICATION_GUIDE.md) | Complete working recovery and data-acquisition procedure |
+| [tools/](tools/README.md) | Firmware builder, local access helper, storage analysis, HDF5 conversion, and evidence manifests |
+| [apps/](apps/README.md) | Android BLE helper source and build instructions |
+| [deployment/](deployment/) | Sanitized Caddy, private environment, and systemd templates |
+| [experiments/](experiments/README.md) | Exact-device firmware proxy and its one-shot download watcher |
+| [tests/](tests/) | Offline regression tests using synthetic data |
+| [BLE protocol notes](docs/ble-protocol.md) | Characteristic roles, framing, report/preview distinctions, and observed behavior |
+| [Hardware notes and photographs](hardware/README.md) | Board identification and bounded test-point observations |
+| [Prior attempts](docs/prior-attempts.md) | Useful context from unsuccessful approaches, without obsolete payloads |
+| [References](docs/references.md) | External projects, device documentation, and background research |
 
-## Maintained tooling
+The old physical-recovery payloads, credential-guessing experiments, redundant authentication helpers, and source snapshots have been removed from the current tree. Their useful findings are summarized in the focused documentation above. The mixed `other.md` notes have been incorporated into the relevant protocol, hardware, prior-attempts, and reference pages.
 
-The root README provides orientation; [`tools/README.md`](tools/README.md) is the maintained tool index.
+## Install dependencies and run offline tests
 
-### SDP, storage, and HDF5
-
-| Tool | Purpose |
-| --- | --- |
-| [`dreem_physical_sdp_window.py`](tools/dreem_physical_sdp_window.py) | Coordinates a human-assisted boot window, optional triage, U-Boot attempts, and UMS watching |
-| [`dreem_sdp_recovery_watch.py`](tools/dreem_sdp_recovery_watch.py) | Watches for the i.MX6ULL SDP USB identifier |
-| [`dreem_sdp_triage.py`](tools/dreem_sdp_triage.py) | Runs a bounded set of non-persistent SDP probes |
-| [`dreem_sdp_checkdata.py`](tools/dreem_sdp_checkdata.py) | Builds and runs SDP check-data experiments |
-| [`dreem_ums_dump_watch.py`](tools/dreem_ums_dump_watch.py) | Watches for newly attached mass storage and supports read-only imaging |
-| [`dreem_h5_carve.py`](tools/dreem_h5_carve.py) | Finds HDF5 signatures in images and validates candidate offsets |
-
-### Bluetooth and ATT
-
-| Tool | Purpose |
-| --- | --- |
-| [`dreem_btclassic_report_fetch.py`](tools/dreem_btclassic_report_fetch.py) | Probes known Bluetooth Classic report IDs |
-| [`dreem_btclassic_request.py`](tools/dreem_btclassic_request.py) | Sends a single Bluetooth Classic request for controlled protocol testing |
-| [`dreem_btclassic_wifi_auth.py`](tools/dreem_btclassic_wifi_auth.py) | Builds and sends the Bluetooth Classic Wi-Fi authentication payload |
-| [`dreem_att_client.c`](tools/dreem_att_client.c) | Minimal raw ATT client experiment for known-handle access |
-| [`native/dreem_att_read`](tools/native/dreem_att_read/) | C source for the native ATT read helper |
-
-Bluetooth helpers require an explicit device address. Pass the address for your own headset with `--address`, and provide Wi-Fi credentials through runtime arguments or ignored configuration files.
-
-## Recovery assets
-
-The [`recovery/` tree](recovery/README.md) contains experimental payloads and configurations rather than general-purpose software:
-
-- [`imx-usb/`](recovery/imx-usb/) — register, fuse, USDHC state, and OCRAM test configurations;
-- [`ocram/marker-write-smoke-test/`](recovery/ocram/marker-write-smoke-test/) — a minimal OCRAM marker-write image;
-- [`ocram/uuu-probes/`](recovery/ocram/uuu-probes/) — OCRAM and SoC-register UUU probes;
-- [`openocd/`](recovery/openocd/) — JTAG/OpenOCD configuration;
-- [`u-boot/ums-boot-assets/`](recovery/u-boot/ums-boot-assets/) — UUU launch scripts and matching UMS boot images;
-- [`u-boot/build-configs/`](recovery/u-boot/build-configs/) — retained U-Boot build configurations; and
-- [`uuu/ocotp-register-read-probe/`](recovery/uuu/ocotp-register-read-probe/) — standalone OCOTP register-read experiment.
-
-These assets can alter device state or fail because of silicon, DRAM, boot-security, or board-layout differences. Inspect every command and configuration before use.
-
-## Helper applications and experiments
-
-The [`apps/android/`](apps/android/) directory contains independent Android projects for BLE/GATT access, authentication experiments, and privileged Bluetooth pairing. They are separate projects rather than one shared Gradle build. The [`apps/magisk-modules/`](apps/magisk-modules/) directory contains the privileged-system-app overlay for the BLE helper. See the [application inventory](apps/README.md) before building or installing anything.
-
-The [`experiments/`](experiments/README.md) directory preserves one-off backend and security research. These files are less stable than the maintained utilities and are retained to explain prior work, not to recommend that every experiment be repeated. In particular, SSH password guessing and broad user enumeration are stopped research paths.
-
-## Running the tests
-
-The maintained Python tools can be tested from the repository root:
+Use Linux and Python 3.10 or newer:
 
 ```bash
-python -m unittest discover -s tests
+git clone https://github.com/jatrou/dreem.git
+cd dreem
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 -m unittest discover -v -s tests
 ```
 
-The unit suite covers the SDP watcher and triage logic, check-data probes, operator-assisted physical runner, UMS detection/imaging safeguards, and HDF5 carving behavior.
+The [guide](REPLICATION_GUIDE.md#repository-conventions) lists the additional tools for Android builds, HTTPS deployment, and filesystem recovery. Read each script's `--help` before use. Offline tests do not need firmware, credentials, a phone, or a headset.
 
-The HDF5 integration tests are skipped when either of these optional inputs is unavailable:
+## Private material and licensing
 
-- the upstream fixture referenced by [`test_dreem_h5_carve.py`](tests/test_dreem_h5_carve.py); or
-- the external `h5ls` command.
+Supply your own firmware, keys, account/device credentials, hostname, and device addresses. Keep them in the ignored `private/` directory with restrictive permissions. Raw images, recording files, proxy captures, generated APKs, signing keys, and modified firmware are not included. Never commit a populated private workspace or paste its captures into an issue.
 
-Most recovery tools use the Python standard library. The Bluetooth Classic helpers additionally import PyCryptodome, while hardware workflows may require platform-specific utilities such as NXP UUU, `imx_usb_loader`, `h5ls`, Android platform tools, or a working Linux Bluetooth stack. Install only the dependencies required for the path you are using, and check a tool's options before attaching hardware:
+Project-authored code and documentation are Apache-2.0. Original hardware photographs are CC BY 4.0; see [NOTICE](NOTICE). Retained vendor documents have separate provenance in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No firmware redistribution license is implied by the recovery tooling.
 
-```bash
-python tools/dreem_sdp_recovery_watch.py --help
-python tools/dreem_h5_carve.py --help
-```
-
-## Documentation map
-
-- [Dreem 2 recovery reference](docs/dreem-2-recovery-reference.md) — detailed record of device facts, attempts, constraints, hypotheses, and candidate next steps.
-- [Evidence summary](docs/evidence-summary.md) — concise conclusions, reusable assets, and replay guidance.
-- [Public references](docs/references.md) — hardware, academic, community, boot-tool, and Dreem prior art.
-- [Dreem 2 user manual](docs/dreem-2-user-manual.pdf) — original device documentation retained for reference.
-
-## Licensing and attribution
-
-Project-authored software and text are licensed under [Apache-2.0](LICENSE). Original board photographs are licensed under [CC BY 4.0](LICENSES/CC-BY-4.0.txt). Attribution and scope are defined in [`NOTICE`](NOTICE).
-
-U-Boot-derived recovery files, upstream source snapshots, the Dreem manual, and the FCC exhibit retain separate provenance and are not covered by the project-authored-material grants. See [Third-party notices](THIRD_PARTY_NOTICES.md) before redistributing them.
-
-## Bottom line
-
-Across the device, firmware, account, and network states tested so far, the software-visible report paths yielded compact processed reports rather than identifiable raw EEG. That narrows the current evidence, but it does not establish that every software path has been found or that unexplored variations cannot work. Physical SDP and storage access appear worth pursuing, while new app behavior, backend state, firmware analysis, protocol discoveries, or community evidence could reopen software approaches. This repository is intended to help the next investigator test those assumptions rather than treat them as settled.
+AI assistance was used extensively in the research tooling and documentation. Treat reported observations, source code, and reproducible verification steps as the basis for evaluating the procedure.
