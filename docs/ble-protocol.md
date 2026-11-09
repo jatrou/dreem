@@ -87,5 +87,3 @@ For D402 and certain other long reads, the helper interprets the first four byte
 D301 notifications provided a useful live-preview smoke test. One capture contained 484 notifications and 13,552 bytes in approximately 20 seconds. Four little-endian float values were explored per packet, but the helper tries both byte offsets `0` and `7`; this is not a validated complete packet schema or a proven channel/unit mapping. The preview is separate from the native stored recording described in the guide.
 
 The readable GATT inventory did not expose a general file browser, raw stored-record download, or eMMC interface. Root access ultimately made the native files available through storage acquisition. Their conversion produces this project's recovery HDF5 container, not a reconstructed vendor cloud-export schema.
-
-Keep BLE logs and saved payloads private: status reads can include identifiers, network configuration, and recording data even when a command is read-only.

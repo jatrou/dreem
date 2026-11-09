@@ -39,7 +39,7 @@ These are approximate historical meter readings. Measurement setup, device state
 | TP38 | Started around 300 kΩ and increased | 3.14 V |
 | TP39 | About 0.5 Ω; probable ground | Not recorded |
 
-Do not infer a safe short-to-ground or UART connection from these readings. In particular, the mixed voltages do not establish one logic voltage for all pads. TP10 was suspected to affect boot/ROM-downloader entry, but its electrical function and a reproducible manipulation procedure were not proven.
+The pads measured at different voltages; UART and boot-strap assignments remain unconfirmed. TP10 was suspected to affect boot/ROM-downloader entry, but its electrical function and a reproducible manipulation procedure were not proven.
 
 ## Capture outcomes
 

@@ -1,8 +1,8 @@
-# Dreem 2 owner-authorized firmware recovery and data acquisition
+# Dreem 2 firmware recovery and data acquisition
 
 ## Scope and result
 
-This guide documents the successful end-to-end procedure reported in the supplied owner-operated Dreem 2 recovery notes. The public scripts have offline tests; publication does not represent a fresh hardware replication or a live check of the retired backend. Treat the hardware results below as the recorded result of that recovery, and reproduce each verification on your own device. It covers firmware acquisition, creation and installation of a minimally modified recovery image, root access, physical eMMC acquisition, deleted-record recovery, and conversion of the native streams to a lossless HDF5 recovery container.
+This guide documents the recorded Dreem 2 recovery: firmware acquisition, a modified recovery image installed through OTA, root access, eMMC imaging, deleted-record recovery, and conversion of native streams to a lossless HDF5 recovery container. Hardware observations come from that recovery; the public scripts were validated with offline tests.
 
 The successful chain was:
 
@@ -16,7 +16,7 @@ device identity/API study
   -> raw eMMC imaging and offline forensics
 ```
 
-The registration endpoint was useful for reconstructing the abandoned account/device flow, but it was not the vulnerability that produced root access. The decisive conditions observed on that device were the writable BLE server configuration and the OTA path accepting the repacked firmware bundle. No signature enforcement was identified in the analyzed updater path; this does not establish the absence of every hardware security feature on other firmware or board revisions.
+Root access came from the writable BLE server configuration and the OTA path accepting the repacked firmware bundle. No signature enforcement was identified in the analyzed updater path. Consumer registration was a separate part of reconstructing the account/device flow.
 
 ### Repository conventions
 
@@ -27,7 +27,7 @@ git clone https://github.com/jatrou/dreem.git
 cd dreem
 ```
 
-Replace every `<PLACEHOLDER>` before running a command; the brackets are explanatory notation. Do not paste secrets into shell history or publish the populated configuration. Keep an unmodified production firmware copy before building anything.
+Replace every `<PLACEHOLDER>` with the corresponding value; the brackets are explanatory notation.
 
 All included files are referenced with `./` paths relative to that directory. Firmware, keys, credentials, captures, and acquired images are intentionally not included. Create them under the ignored `./private/` directory:
 
@@ -100,11 +100,11 @@ Full /dev/mmcblk1 SHA-256: <FULL_EMMC_SHA256>
 /dev/mmcblk1p10 SHA-256: <DATA_PARTITION_SHA256>
 ```
 
-These sizes were observed on the recovered device. Confirm `/proc/partitions` and the partition table on your own headset before using the fixed-size commands below; do not assume every Dreem revision has this geometry. The acquisition hashes are intentionally per-device placeholders: generate them from the acquired files, preserve them in the evidence manifest, and use those generated values for every later integrity check.
+These are the recovered device's sizes. The fixed-size acquisition commands require matching `/proc/partitions` and partition-table values. Acquisition hashes are per-device: generate them from the received files and record them in the evidence manifest.
 
-The ordinary block read of `/dev/mmcblk1rpmb` returned zero bytes. RPMB uses the MMC RPMB request/authentication protocol rather than ordinary sequential block reads. A zero-byte result from `dd` is not an RPMB acquisition and is not proof that the region is empty.
+An ordinary block read of `/dev/mmcblk1rpmb` returned zero bytes. RPMB requires the MMC RPMB request/authentication protocol; `dd` did not acquire its contents.
 
-## 1. Required equipment and isolation
+## 1. Required equipment
 
 The successful setup used:
 
@@ -114,21 +114,15 @@ The successful setup used:
 - a real DNS hostname under an operator-controlled domain;
 - a publicly trusted TLS certificate obtained by Caddy;
 - a router/firewall capable of exact source/destination rules; and
-- at least 15 GB of trusted evidence storage.
-
-Do not expose SSH on the analysis host to the Internet. Forward only TCP/443 to Caddy. Internally, allow only the analysis host to reach the headset's recovery ports. The recorded setup allowed the exact analysis-host address to the exact headset address on TCP 22, 2222, 2223, and 2224, with established return traffic. The final persistent build only needs TCP/2224 for its raw shell; 22/2222 were SSH diagnostics and 2223 belongs to the earlier one-shot build. Open only the ports you actually use. A router rule cannot isolate peers that communicate directly on the same bridged LAN: place the headset behind a firewall or enforce equivalent switch/AP isolation, then verify an unapproved peer cannot connect.
-
-Ports 2223 and 2224 are unauthenticated, unencrypted root shells and must never be broadly reachable. The firmware script does not install firewall rules itself. Its public SSH key does not protect these raw TCP listeners.
-
-Keep the headset powered and idle, avoid recording or resetting it during acquisition, and preserve its original configuration privately. Flashing changes storage before imaging, so this is a recovery workflow rather than a write-free forensic acquisition. The public repository contains neither vendor firmware nor owner credentials.
+- at least 15 GB of evidence storage.
 
 ## 2. Reconstruct the backend identity and firmware protocol
 
 ### Optional consumer registration
 
-During testing, the retired consumer registration endpoint accepted an account without requiring email verification. That behavior may change. Use a throwaway address and a unique password that is not reused anywhere else.
+During the recorded recovery, the consumer registration endpoint accepted an account without email verification.
 
-Create `./private/registration.json` with a local editor so the password does not enter shell history or command arguments:
+Create `./private/registration.json` with a local editor:
 
 ```json
 {
@@ -154,7 +148,7 @@ curl --fail-with-body --silent --show-error \
   'https://login.rythm.co/auth/registration/'
 ```
 
-A successful registration creates only a consumer account. It does not automatically associate a headset, reveal firmware, create the headset's device credentials, or provide root access. The registration response is usable by the next step only if the resulting owner-authorized account session contains `token.body.token` and `token.body.user_id`. Store that session as `./private/account.json`, mode `0600`, and validate its required fields without printing them:
+Registration creates a consumer account; headset allotment and device credentials use separate endpoints. The next helper expects an account session with `token.body.token` and `token.body.user_id` in `./private/account.json`:
 
 ```bash
 chmod 600 ./private/account.json
@@ -162,9 +156,9 @@ jq -e '.token.body.token and .token.body.user_id' \
   ./private/account.json >/dev/null
 ```
 
-The repository does not synthesize an owner account token. Keep the raw registration response private; the nested `token.body` wrapper is the provisioning helper's input convention, not a promise about the server's response format. If the retired registration endpoint no longer returns a compatible authenticated session, obtain `./private/account.json` through an authorized account login or supply an existing authorized session in that shape.
+The nested `token.body` wrapper is the helper's expected input format. An existing account login session can also supply those fields.
 
-Skip registration and provisioning if you already have working, authorized device credentials. The Linux helper `./tools/provision_rythm_device_session.py` implements the separate companion-app flow for allotting an owned headset and rotating its backend device password. This is a real account/device change, not a read-only probe; repeated runs can rotate it again. It writes the rotated password and device token to a mode-`0600` output file:
+With working device credentials, skip registration and provisioning. Otherwise, `./tools/provision_rythm_device_session.py` performs the companion-app allotment flow and rotates the backend device password on each run. It writes the password and device token to a mode-`0600` output file:
 
 ```bash
 python3 ./tools/provision_rythm_device_session.py \
@@ -175,7 +169,7 @@ python3 ./tools/provision_rythm_device_session.py \
   >./private/provisioning-summary.json
 ```
 
-The helper does **not** write the rotated password to the headset. If you run it, apply the matching D905 write described in Section 5 before attempting a headset server sync. Do not rotate an already-working session merely to follow the examples. Headset UUID, backend MAC identity, and BLE advertising address are different fields; obtain them from your own authorized app/device records and do not guess one from another.
+The helper updates the backend only. Apply the same password to the headset with the D905 write in Section 5 before server sync. Headset UUID, backend MAC identity, and BLE advertising address are separate fields in the app/device records.
 
 ### Headset authentication and firmware routes
 
@@ -191,7 +185,7 @@ POST/GET .../installed/
 
 The device token request uses HTTP Basic authentication, an empty POST body, `User-Agent: libcurl/dreem`, and `Accept: */*`. Firmware API requests use the returned bearer token with the same user agent.
 
-The `download/` response contains a short-lived AWS-presigned URL. Download it immediately without printing its query string. If you already have credentials, create `./private/device-session.json` with the minimal structure below using a local editor; the provisioning helper's larger output uses the same fields:
+The `download/` response contains a short-lived AWS-presigned URL. With existing credentials, create `./private/device-session.json` using the structure below; the provisioning helper's output uses the same fields:
 
 ```json
 {
@@ -200,7 +194,7 @@ The `download/` response contains a short-lived AWS-presigned URL. Download it i
 }
 ```
 
-Keep it mode `0600`. This Python example keeps Basic/Bearer credentials and the signed URL out of command arguments and terminal output. It writes the download to a temporary file and verifies the known production hash before promoting it:
+This example reads the credential file, downloads to a temporary file, and verifies the production hash before renaming it:
 
 ```bash
 chmod 600 ./private/device-session.json
@@ -246,7 +240,7 @@ bzip2 --test ./private/firmware/firmware_FEMTO_4.7.11_production.tar.bz2
 tar --list --bzip2 --file ./private/firmware/firmware_FEMTO_4.7.11_production.tar.bz2
 ```
 
-This route depends on the vendor service still accepting the owner's device credentials and serving the image. If it no longer does, an authorized, separately preserved firmware copy matching the expected hash is required; the public kit cannot recreate the vendor backend or firmware.
+This route requires a working vendor firmware endpoint. Alternatively, use an existing firmware copy matching the expected hash.
 
 The Android-only headers such as `x-app-version` were not required for the headset firmware route.
 
@@ -272,7 +266,7 @@ python3 ./tools/dreem_firmware_authorize_ssh.py \
   --firmware-version 4.7.17+PRODUCTION
 ```
 
-The version `4.7.17+PRODUCTION` is a local recovery version label used by this procedure, not a claim that the vendor released a new production version. The tool preserves the kernel and device tree hashes and verifies the embedded key, init script, version fields, archive ownership, and modes. Omit `--force` for the first build; preserve the earlier bundle and manifest before intentionally overwriting either.
+`4.7.17+PRODUCTION` is this procedure's local recovery version label. The tool preserves the kernel and device tree hashes and verifies the embedded key, init script, version fields, ownership, and modes. Existing output files require `--force` to overwrite.
 
 Run the tests and independently enumerate the archive:
 
@@ -284,17 +278,17 @@ stat -c '%s bytes' ./private/firmware/modified/firmware_FEMTO_4.7.17_production_
 sha256sum ./private/firmware/modified/firmware_FEMTO_4.7.17_production_persistent-recovery-shell.tar.bz2
 ```
 
-The updater was found to unpack the outer tar, write the inactive kernel/rootfs slot, set a candidate distribution, and reboot. No firmware signature or firmware hash enforcement was found on this analyzed path. Check the resulting build manifest yourself; unit tests use synthetic firmware and cannot prove a real headset will accept an image.
+The analyzed updater unpacks the outer tar, writes the inactive kernel/rootfs slot, sets a candidate distribution, and reboots. No firmware signature or hash enforcement was found on this path. The firmware builder's unit tests use synthetic archives.
 
-Intermediate key-only, late-Dropbear, and one-shot shell builds were tested first. The final 4.7.17 image uses a boot-time loop around BusyBox `nc` because Dropbear 2019.78 accepted TCP but stalled before emitting an SSH identification banner in the recorded run. RSA authorization was added, but a working SSH login was not demonstrated; expect to use the isolated raw shell.
+Intermediate key-only, late-Dropbear, and one-shot shell builds preceded the final persistent BusyBox `nc` boot loop.
 
-## 4. Deploy a trusted HTTPS endpoint safely
+## 4. Deploy a trusted HTTPS endpoint
 
-Create an A record for a hostname you control and point it at the public address of your recovery endpoint. If you publish an AAAA record, its IPv6 route must also reach that endpoint; otherwise omit it. Forward only TCP/443 to Caddy. The supplied configuration disables HTTP-01 and uses ACME TLS-ALPN-01 on TCP/443. The recovery notes report that the resulting certificate chain was trusted by the headset's CA store; verify this with your own firmware and current certificate chain. In this setup, no custom CA is installed and no vendor hostname is impersonated.
+Point your recovery hostname's A record at the endpoint's public address and forward TCP/443 to Caddy. A published AAAA record also needs a working IPv6 route. The supplied configuration uses ACME TLS-ALPN-01 on TCP/443, with HTTP-01 disabled. The resulting certificate chain was accepted by the headset's existing CA store during recovery.
 
-This distinction matters: the headset is deliberately configured to contact the new hostname, so the certificate's subject matches the requested hostname. Caddy is not decrypting traffic addressed to `api.rythm.co`.
+D902 points the headset at the recovery hostname, matching the certificate; no custom CA or certificate for `api.rythm.co` is involved.
 
-The sanitized `./deployment/Caddyfile.recovery.example` captures the configuration pattern from the successful recovery without retaining site-specific hostnames or addresses. Copy it, replace every angle-bracketed placeholder, validate it, and add its dedicated host block to your Caddy configuration. The sample has a global options block, so merge it with an existing global block rather than adding a second one. For a dedicated Caddy host only, the following installs the whole file; back up an existing configuration first:
+Copy `./deployment/Caddyfile.recovery.example`, fill in its placeholders, and validate it. On an existing Caddy deployment, merge the sample's global options into the existing global block and add its host block. The following commands back up and replace the whole configuration on a dedicated Caddy host:
 
 ```bash
 cp ./deployment/Caddyfile.recovery.example ./private/Caddyfile.recovery
@@ -308,7 +302,7 @@ sudo install -o root -g root -m 0644 \
 sudo systemctl reload caddy
 ```
 
-The important properties are:
+The configuration provides:
 
 - a single named virtual host;
 - a publicly trusted certificate;
@@ -318,9 +312,9 @@ The important properties are:
 - reverse proxying only to a loopback listener; and
 - access logs written mode `0600`.
 
-The Caddy `remote_ip` allowlist sees the direct TCP peer. With NAT hairpinning this may be the router/public NAT address rather than the headset; allowing a shared NAT address also allows other clients behind that NAT. Enforce isolation at the network layer and use the exact observed source address in the watcher. Do not substitute a broad subnet.
+Caddy's `remote_ip` allowlist and the watcher match the direct TCP peer. With NAT hairpinning, that can be a shared router/public NAT address rather than the headset address. Set both from the observed connection source.
 
-Place only the verified final bundle at the exact non-guessable path configured in Caddy, and verify the installed copy:
+Install the final bundle at the path configured in Caddy and compare its hash:
 
 ```bash
 sudo install -d -o caddy -g caddy -m 0750 \
@@ -348,7 +342,7 @@ The reverse proxy runs mitmproxy in reverse mode toward the production API. The 
 ./deployment/install_systemd_services.sh
 ```
 
-The installer starts and enables the disarmed proxy. The foreground equivalent below is an alternative, not a second process to run while the service already owns port 18080. Its captures and any full mitmproxy flow files contain credentials, URLs, and device metadata; they belong only in `private/`:
+The installer starts and enables the disarmed proxy on port 18080. As an alternative to the service, run it in the foreground:
 
 ```bash
 set -a
@@ -375,9 +369,9 @@ DREEM_RECOVERY_SKIP_CONTENT=1
 
 When armed, the proxy changes only routes for the configured exact headset UUID: it overrides `latest/` and `download/`, rewrites the two firmware-version fields in a successful headband-details response, and, when `DREEM_RECOVERY_SKIP_CONTENT=1`, returns an empty array for that headset's `content_details/` to avoid content downloads. Other requests go upstream after the compatibility path normalization described below. Even while disarmed the proxy still forwards traffic and can capture it.
 
-The watcher at `./experiments/backend/recovery_download_watch.py` observes the exact full firmware response, atomically changes `DREEM_RECOVERY_ARMED` back to `0`, and restarts the proxy so later requests use the disarmed configuration. This is a one-shot serving guard, not proof of a headset-side hash check or successful installation. Its trigger is a Caddy log entry with the exact source IP, URI, GET method, status 200, and byte count. It does not accept partial HTTP 206 responses.
+The watcher at `./experiments/backend/recovery_download_watch.py` matches a Caddy log entry with the exact source IP, URI, GET method, status 200, and byte count. It then atomically sets `DREEM_RECOVERY_ARMED=0` and restarts the proxy. This records a completed server response, not headset installation; partial HTTP 206 responses do not match.
 
-While disarmed, validate the served firmware hash and that Caddy creates its access log. Keep BLE disconnected and the headset out of a sync cycle until the watcher is ready. Then change only `DREEM_RECOVERY_ARMED` to `1` in `private/recovery.env` and start the sequence. The watcher is a long-running `Type=oneshot` service: use `--no-block`, or `systemctl start` will wait for its completion and prevent you from reaching the BLE steps:
+While disarmed, check the served firmware hash and Caddy access log. Set `DREEM_RECOVERY_ARMED=1` in `private/recovery.env`, then start the watcher before initiating headset sync. Its `Type=oneshot` service requires `--no-block` to return while waiting for the download:
 
 ```bash
 sudo systemctl restart dreem-firmware-proxy.service
@@ -387,7 +381,7 @@ sudo systemctl status --no-pager \
 sudo tail -n 1 ./private/recovery-download-watch.jsonl
 ```
 
-Require a fresh `watch_started` event before starting the headset sync, and confirm the watcher is still running. Avoid diagnostic downloads while armed: a GET from an allowed shared NAT address can satisfy its match. Preserve the event log privately. The public watcher also disarms on its default two-hour deadline, logs `watch_timeout_disarmed`, and returns exit code 2. Interrupted processes, other errors, or access-log rotation can still prevent the expected result; monitor them rather than assuming the guard is infallible; the cleanup procedure below describes explicit disarming.
+A fresh `watch_started` event marks readiness. Any matching GET, including a diagnostic request through the same NAT address, can trigger disarming. The two-hour deadline also disarms, logs `watch_timeout_disarmed`, and exits with code 2. Process interruption, other errors, and log rotation require the manual disarm procedure in Section 6.
 
 ## 5. Redirect the headset over BLE
 
@@ -417,7 +411,7 @@ body = json.dumps(config, separators=(",", ":")).encode("utf-8")
 payload = struct.pack("<I", len(body)) + body
 ```
 
-The `?.rythm.co` suffix satisfied the production-style URL validator observed on this headset while libcurl connected to the operator hostname before the query marker. The proxy restores the intended API path. If a device accepts the operator hostname directly, do not add the compatibility suffix. Keep authentication pointed at production; only the API URL needs redirection.
+The `?.rythm.co` suffix satisfied this firmware's URL validator while libcurl connected to the hostname before the query marker. The proxy restores the intended API path. Firmware that accepts the hostname directly can omit the suffix. Authentication remains at the production endpoint; only the API URL changes.
 
 Build and install the included Android helper from the repository root:
 
@@ -426,7 +420,7 @@ Build and install the included Android helper from the repository root:
 adb install -r ./apps/android/dreem-ble-helper/build/dreem-ble-helper.apk
 ```
 
-Give the helper Bluetooth/Nearby Devices and location permissions in Android. Never launch the helper without explicit options: its default mode writes several characteristics. Use the rooted phone's ADB serial when more than one device is attached:
+Grant the helper Bluetooth/Nearby Devices and location permissions. The examples select targeted modes; its default mode writes several characteristics. Set the ADB serial to select the rooted phone:
 
 ```bash
 export ANDROID_SERIAL='<ADB_SERIAL>'
@@ -434,7 +428,7 @@ export HEADSET_MAC='<OWNED_HEADSET_BLE_MAC>'
 export RECOVERY_HOST='<RECOVERY_HOST>'
 ```
 
-Define these shell helpers once for the following BLE examples. Each launch must start with a fresh log, and each successful configuration write must have a `writeResult ... status=0` callback. `write ... ok=true` means only that Android accepted a queued request. Save the diagnostic log privately and release BLE on success **or** timeout:
+Define these helpers once for the BLE examples. They reset the log, wait for a `writeResult ... status=0` callback, save the result, and release BLE on success or timeout. `write ... ok=true` means only that Android queued the request:
 
 ```bash
 reset_dreem_helper() {
@@ -459,7 +453,7 @@ wait_dreem_write() {
 }
 ```
 
-If Section 2 rotated the backend password, first synchronize **that same saved password** to D905. Skip this entire block for an already-working device session. The Python command reads the protected JSON and feeds its launch script to ADB stdin, keeping the password out of host arguments and output. The password necessarily reaches the trusted Android process/Intent state:
+If Section 2 rotated the backend password, write that saved password to D905. Skip this block for an already-working session. The command reads the JSON file and sends the Android launch script through ADB stdin:
 
 ```bash
 reset_dreem_helper
@@ -480,7 +474,7 @@ PYPASSWORD
 wait_dreem_write setServerPasswordOnly
 ```
 
-Do not proceed on a failed callback. D904 returning `00 00 00 00` after a successful D905 write was the reported password-status confirmation. The `serverPasswordOnly` mode itself changes only D905. If the account association/user ID also needs repair, restore D901 through the authorized app's provisioning flow; rotating a password alone does not establish that state. The recovery redirect below deliberately preserves the existing D901 value.
+After a successful D905 write, D904 returned `00 00 00 00` in the recorded recovery. `serverPasswordOnly` changes only D905. Account/user association is a separate D901 operation in the app's provisioning flow; the redirect below retains its existing value.
 
 The following targeted launch writes D902 and the device time (D601), while skipping D901 and D905:
 
@@ -497,7 +491,7 @@ adb shell am start -S \
 wait_dreem_write setServerUrls
 ```
 
-If the headset needs a D102 Wi-Fi write to begin the server sync, the Linux access helper reads the saved passphrase from the rooted phone without intentionally printing it or writing a credential file. Keep the phone and diagnostic logs private:
+If server sync needs a D102 Wi-Fi write, the Linux access helper reads the saved network from the rooted phone:
 
 ```bash
 ./tools/open_dreem_shell.sh \
@@ -524,7 +518,7 @@ The order is critical:
 4. Confirm the proxy auto-disarmed and the backend now reports `downloaded_firmware_version=4.7.17+PRODUCTION`.
 5. Only then write D707 once, confirm GATT status `0`, and immediately release BLE again.
 
-Use the maintained helper's dedicated `firmwareOnly` mode below. It queues firmware-version reads and the explicitly requested D707 write without changing D901, D902, D905, device time, or Wi-Fi settings. `readOnly=false` is intentional because triggering installation is a write. Wait for the D707 callback rather than assuming the launch itself sent it:
+The helper's `firmwareOnly` mode queues firmware-version reads and D707 without changing the account, server, time, or Wi-Fi configuration. `readOnly=false` enables the installation trigger; `wait_dreem_write` checks its callback:
 
 ```bash
 reset_dreem_helper
@@ -540,11 +534,9 @@ wait_dreem_write startFirmwareUpdate
 
 The headset log explained the otherwise silent failure mode: `Upgrade process is currently busy due to ble service.` If the helper holds GATT open during the server-manager cycle, the headset completes its ordinary API sync but deliberately skips `latest/`. Sending D707 before the new download is complete installs whichever older image is already cached; that mistake reinstalled stock 4.7.11 twice during recovery.
 
-Before triggering, verify continuous power, Caddy/proxy health, the served SHA-256, and the one-shot disarm watcher. Do not infer success merely from `latest/`; require the exact complete firmware GET and `downloaded/` acknowledgement.
-
 ## 6. Establish root access
 
-After the successful candidate-slot boot, the custom rootfs reported `4.7.17+PRODUCTION`. The vendor Dropbear listener still did not complete the SSH banner exchange, but the boot script created the persistent UID-0 BusyBox root shell on TCP/2224 automatically. This is a raw TCP shell, not the SSH protocol, and it has no authentication. Keep the LAN-only firewall restriction from Section 1 in place.
+After the candidate-slot boot, the rootfs reported `4.7.17+PRODUCTION`. Dropbear 2019.78 on TCP/22 and TCP/2222 accepted connections but stalled before the SSH banner. Access instead used the boot script's UID-0 BusyBox shell on TCP/2224: raw TCP with no authentication or encryption. TCP/2223 belonged to the earlier one-shot shell build.
 
 The returned identity was:
 
@@ -568,7 +560,7 @@ The headset may power Wi-Fi down between server sessions. Run the repository's L
   --adb-serial '<ADB_SERIAL>'
 ```
 
-The wrapper runs `./tools/dreem_recovery_access.py`. If port 2224 is already reachable, it uses that connection directly. Otherwise it uses the USB-connected rooted Android phone and installed BLE helper to read the WLAN passphrase from Android's root-only `WifiConfigStore.xml`, queue the encrypted D102 write, release GATT, wait for Wi-Fi, and open the shell. The Linux wrapper does not intentionally print the passphrase or write a credential file. It passes the launch script through ADB stdin, then the Android helper makes the Wi-Fi write. Android process/Intent state and diagnostic logs remain private material. The public helper redacts known credential payloads, but logs can still contain BLE addresses and record/device identifiers; do not publish raw logs. `DREEM_HEADSET_IP`, `DREEM_HEADSET_ADDRESS`, `DREEM_WIFI_SSID`, and `DREEM_PHONE_MODEL` may be exported instead of repeating their matching options.
+The wrapper runs `./tools/dreem_recovery_access.py` and reuses a reachable TCP/2224 connection. Otherwise it reads the saved WLAN passphrase from the rooted phone's `WifiConfigStore.xml`, sends the helper launch through ADB stdin, queues encrypted D102, releases GATT, and connects once Wi-Fi is active. `DREEM_HEADSET_IP`, `DREEM_HEADSET_ADDRESS`, `DREEM_WIFI_SSID`, and `DREEM_PHONE_MODEL` can replace their matching command options.
 
 When headset Wi-Fi is already active, manual access is also possible:
 
@@ -576,7 +568,7 @@ When headset Wi-Fi is already active, manual access is also possible:
 nc '<HEADSET_IP>' 2224
 ```
 
-Do not probe port 2224 and then immediately reconnect: a connect-only probe consumes one listener instance. The access utility therefore reuses a successful connection instead of probing and reconnecting. Wait about two seconds between sessions. The wrapper's optional `--command` mode is for short diagnostics: it stops reading after three seconds of idle time and does not propagate the remote command's exit status. Do not use its host exit status as transfer or acquisition proof.
+A connect-only probe consumes a listener instance, so the utility reuses successful connections. Allow about two seconds between sessions. `--command` stops reading after three seconds of idle time and does not propagate the remote command's exit status.
 
 ### Verify persistent access
 
@@ -632,15 +624,15 @@ adb shell am start -S \
 wait_dreem_write setServerUrls
 ```
 
-Require its GATT status `0`. Restoring D902 restores a URL configuration; it does not prove a retired cloud service will work. Remove the recovery virtual host/firmware serving rule from Caddy, validate the remaining configuration, reload Caddy, and remove only the recovery-created public forwarding rules and DNS record. Preserve unrelated sites, routing, and the isolated LAN rules for local access. Removing only the proxy does not remove Caddy's direct firmware-file route.
+After the D902 status `0` callback, remove the recovery host and firmware-serving rule from Caddy, validate and reload it, then remove the recovery forwarding rules and DNS record. The Caddy firmware-file route is separate from the proxy service.
 
 ### Disabling the device's persistent shell
 
-Public-endpoint cleanup leaves the modified firmware and TCP/2224 shell installed. The injected init script's `stop` branch is a **no-op**: running `/etc/init.d/S99dropbear-recovery stop` does not stop its loop. Firewall isolation remains necessary while it is present.
+Endpoint cleanup leaves the modified firmware installed. `/etc/init.d/S99dropbear-recovery stop` is a no-op and does not stop the shell loop.
 
-After evidence acquisition, if you intend to retire recovery access, the narrow file-level action is to disable that exact startup script on the active rootfs, preserve its original bytes privately, and reboot. First inspect `/proc/mounts` to establish whether that rootfs is writable; this repository does not provide a tested universal remount/slot-switch procedure. On a rootfs confirmed writable, `chmod a-x /etc/init.d/S99dropbear-recovery` prevents the normal executable-init-script startup on a later boot, but does not kill an already-running listener. Verify after reboot from the analysis host that TCP/2224 and the added TCP/2222 no longer listen. Check this against the device's actual init behavior before treating it as complete removal.
+To disable later startup, first check `/proc/mounts` for a writable active rootfs. With an init system that runs executable startup scripts, `chmod a-x /etc/init.d/S99dropbear-recovery` disables this script on the next boot; the current listener continues until then. Check TCP/2224 and TCP/2222 after reboot. The kit has no tested general remount or slot-switch procedure.
 
-A complete return to stock would also remove the injected authorized key and restore the firmware/version files in the relevant slot. Automated stock reinstallation, downgrade acceptance, and recovery from an unbootable candidate were not established by the supplied public kit. Do not assume restoring the API URL, calling the script's no-op `stop`, or changing a version string performs that rollback. Preserve the stock image and all evidence before any device-side removal work.
+Full stock restoration also requires removing the injected key and restoring firmware/version files in the relevant slot. Stock reinstallation, downgrade acceptance, and unbootable-candidate recovery were not established by this procedure.
 
 ## 7. Acquire every readable storage region
 
@@ -669,7 +661,7 @@ Observed layout:
 | p9 | 1,224,704 | 3,645,440 | `/audio` ext4 |
 | p10 | 4,872,192 | 2,533,376 | `/data` ext4 |
 
-Exit the headset shell and run the following Bash commands on the **Linux analysis host** from the repository root. The observed full block device is exactly 3,616 MiB. Acquire it over the recovery socket in independently retried 32 MiB chunks. This Linux loop accepts only full-length chunk responses before appending them. It does not make the mounted live storage an atomic snapshot: background writes can produce a mixed-time image. Record that limitation with the acquisition times, minimize activity, and do not present repeated reads of a changing filesystem as identical evidence:
+Exit the headset shell and run the following commands on the **Linux analysis host** from the repository root. The observed device is exactly 3,616 MiB. The loop acquires it in 32 MiB chunks with retries and full-length checks. This is a live image taken after OTA modified storage; background writes can make it a mixed-time capture.
 
 ```bash
 export DREEM_HEADSET_IP='<HEADSET_IP>'
@@ -716,7 +708,7 @@ date -u +%FT%TZ >./private/evidence/mmcblk1.acquisition-end.txt
 ACQUIRE
 ```
 
-The script above is for the observed 3,616 MiB device only, uses finite retries, and deliberately refuses to overwrite an existing partial or final image. A failed partial file is not a complete image; preserve it and investigate connectivity/storage before planning a new run. Require exactly 33,554,432 bytes before appending a normal chunk. The final total must be exactly 3,791,650,816 bytes. Keep the output mode `0600` while acquiring, atomically rename it when complete, change it to `0400`, and calculate SHA-256. TCP supplies transport error detection, and the length check catches short reads or added text that changes the size. Length alone cannot detect same-length corruption or prove snapshot consistency. The SHA-256 identifies the received artifact; without a stable independent source hash it does not prove a bit-for-bit match to a single instant on the live device.
+Each chunk is 33,554,432 bytes, for a total of 3,791,650,816. The script makes up to five attempts per chunk, refuses existing outputs, and retains a partial image on failure. On completion it renames the image, sets mode `0400`, and records SHA-256. Length checks catch short reads or extra output; the hash identifies the received file.
 
 Acquire the hardware boot areas separately:
 
@@ -732,7 +724,7 @@ chmod 400 ./private/evidence/mmcblk1boot0.raw.img ./private/evidence/mmcblk1boot
 sha256sum ./private/evidence/mmcblk1boot0.raw.img ./private/evidence/mmcblk1boot1.raw.img
 ```
 
-An optional ordinary-read attempt documents this limitation; it is not a supported RPMB dump. Record both stderr and the received byte count, and label an empty result as a failed acquisition:
+The optional RPMB read attempt records its byte count and stderr:
 
 ```bash
 sleep 2
@@ -746,7 +738,7 @@ printf 'cat /tmp/dreem-rpmb-read-error\nexit\n' \
   | timeout 30 nc "$DREEM_HEADSET_IP" 2224 >./private/evidence/mmcblk1rpmb.read-error.txt
 ```
 
-Create supplemental logical archives, allowing the recovery listener to restart between connections. They are also live, non-atomic captures and can include account/device credentials. The explicit rootfs list intentionally avoids `/proc`, `/sys`, and `/dev`; confirm the paths on your device, and inspect any tar errors rather than treating this as a full block-image substitute:
+Create supplemental logical archives, allowing the listener to restart between connections. The rootfs list excludes `/proc`, `/sys`, and `/dev`; adjust it to the paths in the device inventory:
 
 ```bash
 sleep 2
@@ -766,15 +758,15 @@ chmod 400 ./private/evidence/live-*.tar.gz
 sha256sum ./private/evidence/live-*.tar.gz
 ```
 
-Validate each received gzip/tar, record its member count and member list (for example, `tar -tzf ARCHIVE >PRIVATE_MEMBER_LIST`), and calculate its SHA-256. A valid gzip footer alone does not prove a complete filesystem capture. Counts vary with device state; save the observed values in the evidence manifest instead of comparing them with another device's results.
+Record each archive's member list and count (for example, `tar -tzf ARCHIVE >PRIVATE_MEMBER_LIST`) plus SHA-256. These are live logical captures; member counts depend on device state.
 
 ## 8. Recover deleted recordings after a factory reset
 
 If the live `/data/record` tree is empty after a factory reset, deleted recordings may still be recoverable because the reset can remove directory/inode references without immediately erasing every former data block.
 
-The reset/recovery result is device- and overwrite-dependent. A reset does not guarantee recoverability, and new recordings, OTA updates, TRIM/discard, or repeated writes can destroy remnants. Stop ordinary device use once recovery is the objective.
+Recovery depends on which former blocks remain after subsequent writes or discard operations.
 
-Always work from a copy of the partition image. Extract p10 from the acquired full image using the observed sector layout, verify the exact partition size, keep this source image mode `0400`, and never modify it. Make and hash a working copy, then clear only the ext4 `needs_recovery` flag on that copy so recovery tools can parse it; do not replay the journal against the source evidence:
+Extract p10 using the recorded sector layout, check its size, and set the source image to mode `0400`. Create and hash a working copy, then clear its ext4 `needs_recovery` flag:
 
 ```bash
 dd if=./private/evidence/mmcblk1.raw.img \
@@ -795,9 +787,9 @@ sha256sum ./private/evidence/mmcblk1p10.working.img \
   >./private/evidence/mmcblk1p10.working.after.sha256
 ```
 
-Clearing this flag does not repair the filesystem or replay its journal; it changes a copied superblock so a recovery tool can attempt parsing. Keep that modification in the acquisition notes.
+Clearing the flag changes the working copy's superblock without repairing the filesystem or replaying the journal. The before/after hashes record that modification.
 
-Start with a broad recovery into a new output directory. If it recovers logs or configuration but not the recording, scan raw directory blocks for Dreem filenames and preserve the discovered filename-to-inode map. Treat scan results as candidate directory entries, not proof that an inode still contains the named recording. Inspect the map and try the candidate `record.tar.gzip` inode(s) separately. Use a discovered candidate for targeted recovery:
+Start with a broad recovery. If it misses the recording, scan raw directory blocks for Dreem filenames and inspect the filename-to-inode map. These are candidate entries; targeted recovery and file validation establish what each inode still contains:
 
 ```bash
 mkdir ./private/evidence/extundelete-all
@@ -825,9 +817,7 @@ gzip --test "$RECOVERED_ARCHIVE"
 tar -tzf "$RECOVERED_ARCHIVE"
 ```
 
-Extract into a new empty directory only after verifying every member path is relative and contains no `..` component. Reject symlinks, hard links, and special files as well as duplicate paths; a path-name check alone is insufficient. The flat native record archives used here should contain regular files. Hash every extracted file and keep the archive unchanged.
-
-This extraction example validates the complete member list before writing, creates a fresh destination, and copies regular-file contents without restoring archive ownership or modes:
+The extraction example validates the member list, rejects non-relative paths, links, special files, and duplicates, then copies regular files into a new directory. It does not restore archive ownership or modes:
 
 ```bash
 python3 - "$RECOVERED_ARCHIVE" <<'PYEXTRACT'
@@ -871,9 +861,9 @@ python3 ./tools/dreem_evidence_manifest.py \
   --output ./private/evidence/extracted-record.manifest.json
 ```
 
-If the tar contains a top-level record directory, use that directory (not `extracted-record` itself) as the HDF5 converter's input. If extraction fails, retain the archive and clearly label/remove only the incomplete derived output before retrying.
+If the tar has a top-level record directory, use that directory as the HDF5 input. A failed extraction leaves incomplete derived output; a retry needs a new destination.
 
-A broader raw scan may find additional gzip signatures whose decompressed data starts with a tar header for `eeg.data` or `microphone_processing.data`. Run the bundled read-only triage tool against the source image; it records candidate signatures, distinguishes complete gzip streams from accepted truncated prefixes, validates tar headers, deduplicates decompressed prefixes, and optionally preserves recovered bytes. Default per-candidate input/output limits bound the scan; inspect `--help` and the recorded stop reason before interpreting an input/output limit as actual corruption. Contiguous scanning is triage, not an exhaustive fragmented-file reconstruction:
+The raw scanner can find further gzip signatures with tar headers for `eeg.data` or `microphone_processing.data`. It validates headers, distinguishes complete streams from truncated prefixes, deduplicates prefixes, and optionally writes recovered bytes. Per-candidate input/output limits and stop reasons appear in `--help` and the report; it scans contiguous data rather than reconstructing fragmented files:
 
 ```bash
 python3 ./tools/dreem_gzip_tar_scan.py \
@@ -890,7 +880,7 @@ Fragmented or partially overwritten streams may not reach a valid gzip EOF by si
 - EEG bytes truncated only to a separate 16-byte sample-frame boundary for analysis; and
 - offsets, timestamps, hashes, and validation errors.
 
-Deduplicate candidate recordings by content hash and recording metadata. Do not label truncated streams as complete recordings.
+Deduplicate candidates by content hash and recording metadata, retaining their complete/partial classification.
 
 ## 9. Native stream layout and HDF5 conversion
 
@@ -904,7 +894,7 @@ For each intact recovered record, validate and record:
 - `channels_order.info`: `F7-O1`, `F8-O2`, `Fpz-F8`, `F8-F7`;
 - `meta.data`, analytics/algo outputs, processed streams, hardware/version data, and an empty WAV header.
 
-Keep each intact record in its own flat directory; select the directory directly containing the `.data` and `.info` files. Do not mix records or point the converter at a parent directory. The converter reads direct child files and rejects nested directories and symlinks. Put its output outside the source directory; this prevents a generated HDF5 file or manifest from being mixed into the native evidence. Its sampling rates, scalar types, channel defaults, and the `meta.data` epoch offsets are observations/assumptions for this firmware, not independently calibrated physical-unit measurements. It rejects misaligned decoded streams; keep partial fragments separately.
+The converter takes one flat directory containing a record's `.data` and `.info` files. It rejects subdirectories, symlinks, misaligned streams, and output paths inside the source directory. Sampling rates, scalar types, channel defaults, and `meta.data` epoch offsets come from this firmware's observed layout; physical-unit calibration is not established.
 
 Use the included converter:
 
@@ -917,7 +907,7 @@ h5ls -r ./private/evidence/recovered_session.recovery.h5
 python3 -m unittest -v ./tests/test_dreem_native_record_to_h5.py
 ```
 
-The result is deliberately named `dreem-native-recovery-h5`; it is not falsely claimed to match the retired Dreem cloud schema. It provides decoded signal matrices and embeds every direct child source file byte-for-byte under `/native_files`, with SHA-256 attributes and a JSON source manifest. Units that were not proven remain labeled `native_device_units`.
+The `dreem-native-recovery-h5` format contains decoded signal matrices and embeds every source file byte-for-byte under `/native_files`, with SHA-256 attributes and a JSON manifest. Uncalibrated units are labeled `native_device_units`.
 
 The converter re-reads every dataset under `/native_files`, verifies its size and SHA-256 against the HDF5 hash attribute and the source manifest held during conversion, and requires the embedded-file count to equal the source-file count. It writes those verification results to an adjacent JSON manifest along with the generated HDF5 byte count, SHA-256, decoded signal shapes, and every source-file hash. Record those per-record values.
 
@@ -941,9 +931,9 @@ python3 ./tools/dreem_evidence_manifest.py \
   --verify ./private/evidence/evidence-file-manifest.json
 ```
 
-The original recovery notes also describe `partition-hashes.json`, `hardware-area-acquisition.json`, `logical-filesystem-archives.json`, and the runtime inventory. These are per-run records to create yourself; the public kit does not generate all of them automatically and does not ship another owner's evidence. For a data-recovery set, preserve the original p10 hash, acquisition record, ext4 recovery outputs, gzip triage, partial salvage manifests, extracted-record manifest, HDF5 manifest, and HDF5 validation.
+The original recovery also used `partition-hashes.json`, `hardware-area-acquisition.json`, `logical-filesystem-archives.json`, and a runtime inventory. Create those per-run records separately. A data-recovery set includes the p10 hash, acquisition record, ext4 outputs, gzip triage, fragment manifests, extracted-record manifest, HDF5 manifest, and HDF5 validation.
 
-Do not run filesystem repair tools against the original images. Mount only copies and use read-only/noload options where supported. Evidence manifests prove that files have not changed relative to the recorded hashes; they do not establish acquisition completeness, ownership, or a single consistent device snapshot. Raw images, logical archives, and reconstructed HDF5 files can retain account identifiers, credentials, and recording metadata even when the public repository is sanitized. Keep the complete evidence tree private.
+Manifest verification checks the recorded file hashes. For filesystem inspection, a working-copy mount with `ro,noload` avoids journal replay where supported.
 
 ## 11. What did not work
 
@@ -989,4 +979,4 @@ The repository contains the guide and the maintained scripts/source it invokes:
 ./deployment/install_systemd_services.sh
 ```
 
-The populated `./private/` tree is deliberately excluded because it contains device credentials, private keys, modified firmware, traffic captures, and owner data. Preserve it separately with mode `0700` directories and mode `0600` credential/capture files; make source evidence read-only after acquisition.
+The ignored `./private/` tree holds per-run credentials, keys, firmware, captures, and acquired data.

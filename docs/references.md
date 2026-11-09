@@ -25,4 +25,4 @@ The research dataset projects do not define compatibility with this repository's
 
 These links explain tooling mentioned in [prior attempts](prior-attempts.md). A working Dreem U-Boot/USB-mass-storage payload was not established, and those experiments are not required by the successful OTA procedure.
 
-Unverified modified-app claims, copied forum conversations, and account-specific links are omitted. External project links are provided in place of bundled source snapshots; consult each upstream project's own license before reusing its code.
+External project links replace the previously bundled source snapshots.

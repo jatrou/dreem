@@ -21,7 +21,7 @@ The recovered recording contained native streams such as `eeg.data`; a ready-mad
 - D706 declared the mobile-app version. D707 was the installer trigger.
 - Keeping the BLE helper connected prevented the firmware manager from checking `latest/`. Releasing GATT was necessary during the server-manager cycle.
 - Triggering installation before the new download finished selected an old cached stock image. A complete, verified download must precede D707.
-- Key-only and late-Dropbear builds did not yield a working SSH session. The tested Dropbear listeners accepted TCP but stalled before an SSH banner. The successful persistent root listener uses raw TCP and has no authentication; retain the exact host-to-headset firewall restriction described in the guide.
+- Key-only and late-Dropbear builds did not yield a working SSH session. The tested Dropbear listeners accepted TCP but stalled before an SSH banner. Persistent root access instead used a BusyBox raw TCP listener on port 2224.
 - Password guessing and account enumeration did not provide the successful access path. Those scripts are not part of the maintained procedure.
 
 ## UART, ROM downloader, and storage hardware

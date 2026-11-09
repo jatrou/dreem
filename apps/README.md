@@ -2,8 +2,8 @@
 
 [`android/dreem-ble-helper`](android/dreem-ble-helper) is the current source-only
 Android helper used to configure Dreem BLE commands, wake Wi-Fi, set the
-recovery API URL, and request a firmware update. Read the [full guide](../REPLICATION_GUIDE.md)
-before using write operations.
+recovery API URL, and request a firmware update. The [full guide](../REPLICATION_GUIDE.md)
+contains the command sequence.
 
 Build on Linux with Bash, Python 3, JDK 9 or newer providing `javac` and `keytool`, Android
 platform 23 or newer, and `aapt`, `d8`, `zipalign`, and `apksigner` on `PATH`:
@@ -16,7 +16,7 @@ adb install -r apps/android/dreem-ble-helper/build/dreem-ble-helper.apk
 The default SDK is `/usr/lib/android-sdk`, with platform `android-23`. Override
 `ANDROID_SDK_ROOT` and `ANDROID_PLATFORM`, or supply `ANDROID_JAR`, for another
 installation. The build creates a local debug signing key and verifies the APK
-signature. Neither the APK nor signing key belongs in source control.
+signature. Build outputs and the signing key are ignored by Git.
 
 The package is `com.codex.dreemble`, activity
 `com.codex.dreemble/.MainActivity`. Operational examples and the sequence of
@@ -32,5 +32,3 @@ password, or Wi-Fi settings.
 
 Logs are stored at
 `/sdcard/Android/data/com.codex.dreemble/files/dreem_ble_helper.log`.
-They can identify the headset and contain operational details. Keep phone
-diagnostics and captures private even when credential payloads are redacted.

@@ -6,8 +6,8 @@ provides the tested sequence and explains the evidence limits.
 
 | Tool | Purpose and effect |
 | --- | --- |
-| `dreem_firmware_authorize_ssh.py` | Build and verify a modified firmware archive locally. Adds an operator public key; optional init scripts add unauthenticated recovery shells requiring external firewall isolation. Does not flash a device. |
-| `provision_rythm_device_session.py` | Use an operator's private account session to allot their headset, rotate its device password, and obtain a device session. Makes live API changes; keep input and output under `private/`. |
+| `dreem_firmware_authorize_ssh.py` | Build and verify a modified firmware archive locally. Adds an operator public key and optional recovery startup scripts. Does not flash a device. |
+| `provision_rythm_device_session.py` | Use an account session to allot the headset, rotate its backend device password, and obtain a device session. Input and output use files under `private/`. |
 | `dreem_recovery_access.py` / `open_dreem_shell.sh` | Connect to the raw recovery shell; optionally wake Wi-Fi using saved credentials on a rooted Android phone. `--wake-only` needs a BLE address and SSID, but no headset IP. |
 | `dreem_evidence_manifest.py` | Create or verify a SHA-256 manifest of a local evidence tree; reject symlinks and detect changed or extra files. |
 | `dreem_ext4_record_scan.py` | Read an ext partition image and report plausible filename-to-inode candidates. Candidates need separate recovery and validation. |
@@ -18,11 +18,8 @@ Write HDF5 output outside the input record directory. Nested directories and
 symlinks are rejected so files cannot be silently omitted. Keep original native
 data and manifests alongside the recovered archive.
 
-The raw TCP shell has no authentication, encryption, or reliable remote exit
-status. `--command` is intended for short diagnostics and stops reading after
-three seconds of idle time. Check output and independently verify acquired
-files. The router/firewall must restrict access before booting shell-enabled
-firmware; the scripts do not create that isolation.
+`--command` is intended for short diagnostics: it stops reading after three
+seconds of idle time and does not propagate the remote command's exit status.
 
 For offline verification:
 
