@@ -1,0 +1,55 @@
+{
+	auto_https disable_redirects
+}
+
+# Replace every angle-bracketed placeholder before installing this file.
+<RECOVERY_HOST> {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+
+	@allowed_recovery_firmware {
+		remote_ip 127.0.0.1/32 <ANALYSIS_HOST_IP>/32 <HEADSET_IP>/32 <PUBLIC_NAT_IP>/32
+		method GET HEAD
+		path /recovery/<NON_GUESSABLE_PATH>/firmware_FEMTO_4.7.17_production_persistent-recovery-shell.tar.bz2
+	}
+
+	handle @allowed_recovery_firmware {
+		root * /var/lib/caddy/dreem-recovery
+		uri strip_prefix /recovery
+		header Cache-Control "no-store"
+		file_server
+	}
+
+	@allowed_client remote_ip 127.0.0.1/32 <ANALYSIS_HOST_IP>/32 <HEADSET_IP>/32 <PUBLIC_NAT_IP>/32
+
+	handle @allowed_client {
+		@unsafe_method method CONNECT TRACE
+		respond @unsafe_method 405
+
+		request_body {
+			max_size 2MB
+		}
+
+		reverse_proxy 127.0.0.1:18080 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 45s
+			}
+		}
+	}
+
+	respond 404
+
+	log {
+		output file /var/log/caddy/dreem-api-access.json {
+			mode 0600
+			roll_size 10MiB
+			roll_keep 5
+			roll_keep_for 168h
+		}
+		format json
+	}
+}

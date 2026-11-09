@@ -3,8 +3,16 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BUILD="$ROOT/build"
-ANDROID_JAR="/usr/lib/android-sdk/platforms/android-23/android.jar"
+ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/lib/android-sdk}}"
+ANDROID_PLATFORM="${ANDROID_PLATFORM:-android-23}"
+ANDROID_JAR="${ANDROID_JAR:-$ANDROID_SDK_ROOT/platforms/$ANDROID_PLATFORM/android.jar}"
 APK="$BUILD/dreem-ble-helper.apk"
+
+if [ ! -f "$ANDROID_JAR" ]; then
+  echo "Android platform jar not found: $ANDROID_JAR" >&2
+  echo "Set ANDROID_SDK_ROOT, ANDROID_PLATFORM, or ANDROID_JAR." >&2
+  exit 1
+fi
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD/gen" "$BUILD/obj" "$BUILD/dex"
@@ -15,14 +23,15 @@ aapt package -f -m \
   -S "$ROOT/res" \
   -I "$ANDROID_JAR"
 
-find "$ROOT/src" "$BUILD/gen" -name '*.java' | sort > "$BUILD/sources.list"
+mapfile -d '' sources < <(find "$ROOT/src" "$BUILD/gen" -name '*.java' -print0 | sort -z)
 javac --release 8 \
   -classpath "$ANDROID_JAR" \
   -d "$BUILD/obj" \
-  @"$BUILD/sources.list"
+  "${sources[@]}"
 
 python3 "$ROOT/strip_method_parameters.py" "$BUILD/obj"
-d8 --min-api 23 --lib "$ANDROID_JAR" --output "$BUILD/dex" $(find "$BUILD/obj" -name '*.class' | sort)
+mapfile -d '' classes < <(find "$BUILD/obj" -name '*.class' -print0 | sort -z)
+d8 --min-api 23 --lib "$ANDROID_JAR" --output "$BUILD/dex" "${classes[@]}"
 
 aapt package -f \
   -M "$ROOT/AndroidManifest.xml" \

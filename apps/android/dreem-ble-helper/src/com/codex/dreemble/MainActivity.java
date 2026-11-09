@@ -140,6 +140,8 @@ public class MainActivity extends Activity {
     private String timezone;
     private int wifiSecurity;
     private int firmwareUpdateValue;
+    private int mobileVersionCode;
+    private int mobileVersionPlatform;
     private int notifyShortUuid;
     private int recordCommand;
     private int recordStopCommand;
@@ -170,6 +172,7 @@ public class MainActivity extends Activity {
     private boolean captureLiveEeg;
     private boolean dumpAllReads;
     private boolean triggerFirmwareUpdate;
+    private boolean firmwareOnly;
     private boolean createBond;
     private boolean removeBondFirst;
     private boolean skipUserId;
@@ -184,6 +187,7 @@ public class MainActivity extends Activity {
     private boolean genericNotifyBeforeWrite;
     private long genericNotifyMillis;
     private boolean pauseTouchpadAfterServer;
+    private boolean setMobileVersionAfterServer;
     private boolean primeAuthForWifi;
     private boolean removedBondThisRun;
     private boolean wroteWifi;
@@ -221,7 +225,7 @@ public class MainActivity extends Activity {
         }
 
         readIntent(getIntent());
-        log("start address=" + targetAddress + " readOnly=" + readOnly + " configureWifi=" + configureWifi + " wifiOnly=" + wifiOnly + " wifiListOnly=" + wifiListOnly + " serverOnly=" + serverOnly + " serverPasswordOnly=" + serverPasswordOnly + " statusOnly=" + statusOnly + " timeOnly=" + timeOnly + " reportOnly=" + reportOnly + " recordOnly=" + recordOnly + " keepAliveOnly=" + keepAliveOnly + " scanOnlyConnect=" + scanOnlyConnect + " scanDetectOnly=" + scanDetectOnly + " syncNapConf=" + syncNapConf + " notifyOnly=" + notifyOnly + " captureLiveEeg=" + captureLiveEeg + " dumpAllReads=" + dumpAllReads + " notifyUuid=0x" + Integer.toHexString(notifyShortUuid) + " notifyMillis=" + notifyMillis + " recordCommand=" + recordCommandName(recordCommand) + " recordStopCommand=" + recordCommandName(recordStopCommand) + " triggerFirmwareUpdate=" + triggerFirmwareUpdate + " createBond=" + createBond + " removeBondFirst=" + removeBondFirst + " skipUserId=" + skipUserId + " skipServerReads=" + skipServerReads + " skipServerPasswordWrite=" + skipServerPasswordWrite + " skipGattRefresh=" + skipGattRefresh + " skipMtuRequest=" + skipMtuRequest + " genericReadUuids=" + genericReadUuids + " genericWriteUuid=" + genericWriteUuid + " genericWriteHexLen=" + genericWriteHex.length() + " genericNotifyUuid=" + genericNotifyUuid + " genericNotifyBeforeWrite=" + genericNotifyBeforeWrite + " genericNotifyMillis=" + genericNotifyMillis + " pauseTouchpadAfterServer=" + pauseTouchpadAfterServer + " primeAuthForWifi=" + primeAuthForWifi + " bondTransport=" + bondTransport + " serverJsonOrder=" + serverJsonOrder + " wifiPayloadFormat=" + wifiPayloadFormat + " bondWaitMillis=" + bondWaitMillis + " directConnectDelayMillis=" + directConnectDelayMillis + " operationGapMillis=" + operationGapMillis + " recordWaitMillis=" + recordWaitMillis + " recordPostStopWaitMillis=" + recordPostStopWaitMillis + " keepAliveIntervalMillis=" + keepAliveIntervalMillis + " keepAliveMillis=" + keepAliveMillis + " maxRetries=" + maxRetries);
+        log("start address=" + targetAddress + " readOnly=" + readOnly + " configureWifi=" + configureWifi + " wifiOnly=" + wifiOnly + " wifiListOnly=" + wifiListOnly + " serverOnly=" + serverOnly + " serverPasswordOnly=" + serverPasswordOnly + " statusOnly=" + statusOnly + " timeOnly=" + timeOnly + " reportOnly=" + reportOnly + " recordOnly=" + recordOnly + " keepAliveOnly=" + keepAliveOnly + " scanOnlyConnect=" + scanOnlyConnect + " scanDetectOnly=" + scanDetectOnly + " syncNapConf=" + syncNapConf + " notifyOnly=" + notifyOnly + " captureLiveEeg=" + captureLiveEeg + " dumpAllReads=" + dumpAllReads + " notifyUuid=0x" + Integer.toHexString(notifyShortUuid) + " notifyMillis=" + notifyMillis + " recordCommand=" + recordCommandName(recordCommand) + " recordStopCommand=" + recordCommandName(recordStopCommand) + " triggerFirmwareUpdate=" + triggerFirmwareUpdate + " createBond=" + createBond + " removeBondFirst=" + removeBondFirst + " skipUserId=" + skipUserId + " skipServerReads=" + skipServerReads + " skipServerPasswordWrite=" + skipServerPasswordWrite + " skipGattRefresh=" + skipGattRefresh + " skipMtuRequest=" + skipMtuRequest + " genericReadUuids=" + genericReadUuids + " genericWriteUuid=" + genericWriteUuid + " genericWriteHexLen=" + genericWriteHex.length() + " genericNotifyUuid=" + genericNotifyUuid + " genericNotifyBeforeWrite=" + genericNotifyBeforeWrite + " genericNotifyMillis=" + genericNotifyMillis + " pauseTouchpadAfterServer=" + pauseTouchpadAfterServer + " setMobileVersionAfterServer=" + setMobileVersionAfterServer + " mobileVersionCode=" + mobileVersionCode + " mobileVersionPlatform=" + mobileVersionPlatform + " primeAuthForWifi=" + primeAuthForWifi + " bondTransport=" + bondTransport + " serverJsonOrder=" + serverJsonOrder + " wifiPayloadFormat=" + wifiPayloadFormat + " bondWaitMillis=" + bondWaitMillis + " directConnectDelayMillis=" + directConnectDelayMillis + " operationGapMillis=" + operationGapMillis + " recordWaitMillis=" + recordWaitMillis + " recordPostStopWaitMillis=" + recordPostStopWaitMillis + " keepAliveIntervalMillis=" + keepAliveIntervalMillis + " keepAliveMillis=" + keepAliveMillis + " maxRetries=" + maxRetries);
         log("logFile=" + logFile.getAbsolutePath());
         requestRuntimePermissions();
         handler.postDelayed(new Runnable() {
@@ -268,7 +272,9 @@ public class MainActivity extends Activity {
         wifiPayloadFormat = getExtra(intent, "wifiPayloadFormat", "raw").toLowerCase(Locale.US);
         timezone = getExtra(intent, "timezone", TimeZone.getDefault().getID());
         wifiSecurity = intent.getIntExtra("security", 2);
-        firmwareUpdateValue = intent.getIntExtra("firmwareUpdateValue", 0);
+        firmwareUpdateValue = intent.getIntExtra("firmwareUpdateValue", 1);
+        mobileVersionCode = intent.getIntExtra("mobileVersionCode", 478);
+        mobileVersionPlatform = intent.getIntExtra("mobileVersionPlatform", 2);
         recordCommand = intent.getIntExtra("recordCommand", -1);
         recordStopCommand = intent.getIntExtra("recordStopCommand", -1);
         notifyShortUuid = intent.getIntExtra("notifyUuid", 0xd301);
@@ -299,6 +305,7 @@ public class MainActivity extends Activity {
         captureLiveEeg = intent.getBooleanExtra("captureLiveEeg", false);
         dumpAllReads = intent.getBooleanExtra("dumpAllReads", false);
         triggerFirmwareUpdate = intent.getBooleanExtra("triggerFirmwareUpdate", false);
+        firmwareOnly = intent.getBooleanExtra("firmwareOnly", false);
         createBond = intent.getBooleanExtra("createBond", false);
         removeBondFirst = intent.getBooleanExtra("removeBondFirst", false);
         skipUserId = intent.getBooleanExtra("skipUserId", false);
@@ -313,6 +320,7 @@ public class MainActivity extends Activity {
         genericNotifyBeforeWrite = intent.getBooleanExtra("genericNotifyBeforeWrite", false);
         genericNotifyMillis = intent.getLongExtra("genericNotifyMillis", 5000L);
         pauseTouchpadAfterServer = intent.getBooleanExtra("pauseTouchpadAfterServer", false);
+        setMobileVersionAfterServer = intent.getBooleanExtra("setMobileVersionAfterServer", false);
         primeAuthForWifi = intent.getBooleanExtra("primeAuthForWifi", false);
     }
 
@@ -534,8 +542,7 @@ public class MainActivity extends Activity {
             return;
         }
         int variant = intent.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1);
-        int key = intent.getIntExtra(BluetoothDevice.EXTRA_PAIRING_KEY, -1);
-        log("pairing request variant=" + pairingVariantName(variant) + " key=" + key);
+        log("pairing request variant=" + pairingVariantName(variant));
         try {
             if (variant == BluetoothDevice.PAIRING_VARIANT_PIN
                     || variant == PAIRING_VARIANT_PIN_16_DIGITS) {
@@ -850,6 +857,17 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        if (firmwareOnly) {
+            enqueueRead(0xd701, "firmwareRealVersion", false);
+            enqueueRead(0xd705, "firmwareRootVersion", false);
+            if (!readOnly && triggerFirmwareUpdate) {
+                enqueueWrite(0xd707, "startFirmwareUpdate", intPayload(firmwareUpdateValue));
+                enqueueDelay("waitAfterFirmwareUpdateTrigger", 30000);
+                enqueueRead(0xd701, "firmwareRealVersionAfterTrigger", false);
+                enqueueRead(0xd705, "firmwareRootVersionAfterTrigger", false);
+            }
+            return;
+        }
         if (dumpAllReads) {
             enqueueRead(0xd003, "unknownD003", false);
             enqueueRead(0xd007, "unknownD007", false);
@@ -1009,7 +1027,7 @@ public class MainActivity extends Activity {
                 }
                 enqueueWrite(0xd601, "setTime", timePayload());
             }
-            if (configureWifi && ssid.length() > 0) {
+            if (!readOnly && configureWifi && ssid.length() > 0) {
                 enqueueWrite(0xd102, "setWifiAuth", aesEncrypt(wifiPayload()));
                 enqueueDelay("waitForWifiConfig", 15000);
                 wroteWifi = true;
@@ -1032,6 +1050,12 @@ public class MainActivity extends Activity {
                 enqueueWrite(0xd902, "setServerUrls", lengthPrefixed(serverJson()));
                 if (pauseTouchpadAfterServer) {
                     enqueueWrite(0xd011, "pauseTouchpadTemporary(false)", booleanPayload(false));
+                }
+                if (setMobileVersionAfterServer) {
+                    enqueueRead(0xd701, "firmwareRealVersionBeforeMobileVersion", false);
+                    enqueueRead(0xd705, "firmwareRootVersionBeforeMobileVersion", false);
+                    enqueueRead(0xd702, "appCompatibilityBeforeMobileVersion", false);
+                    enqueueWrite(0xd706, "setMobileVersion", mobileVersionPayload());
                 }
                 if (!skipServerReads) {
                     enqueueRead(0xd904, "isServerPasswordRequiredAfterUrls", true);
@@ -1090,8 +1114,8 @@ public class MainActivity extends Activity {
                 wroteWifi = true;
             }
         }
-        if (triggerFirmwareUpdate) {
-            enqueueWrite(0xd706, "startFirmwareUpdate", firmwareUpdatePayload(firmwareUpdateValue));
+        if (!readOnly && triggerFirmwareUpdate) {
+            enqueueWrite(0xd707, "startFirmwareUpdate", intPayload(firmwareUpdateValue));
             enqueueDelay("waitAfterFirmwareUpdateTrigger", 30000);
             enqueueRead(0xd701, "firmwareRealVersionAfterTrigger", false);
             enqueueRead(0xd705, "firmwareRootVersionAfterTrigger", false);
@@ -1107,10 +1131,18 @@ public class MainActivity extends Activity {
     }
 
     private void enqueueWrite(int shortUuid, String name, byte[] payload) {
+        if (readOnly) {
+            log("write skipped because readOnly=true: " + name);
+            return;
+        }
         queue.add(Operation.write(shortUuid, name, payload));
     }
 
     private void enqueueWriteUuid(UUID uuid, String name, byte[] payload) {
+        if (readOnly) {
+            log("write skipped because readOnly=true: " + name);
+            return;
+        }
         queue.add(Operation.writeUuid(uuid, name, payload));
     }
 
@@ -1345,7 +1377,9 @@ public class MainActivity extends Activity {
         byte[] payload = notifyBuffer == null ? new byte[0] : notifyBuffer.toByteArray();
         long elapsed = Math.max(0L, System.currentTimeMillis() - notifyStartedAt);
         log("notifyResult " + op.name + " packets=" + notifyPackets + " bytes=" + payload.length + " elapsedMs=" + elapsed);
-        savePayload(op.name + "_framed", payload);
+        if (!isSensitivePayload(operationUuid(op))) {
+            savePayload(op.name + "_framed", payload);
+        }
         notifyBuffer = null;
         notifyPackets = 0;
         current = null;
@@ -1359,16 +1393,21 @@ public class MainActivity extends Activity {
 
     private void onNotify(BluetoothGattCharacteristic ch) {
         byte[] value = ch.getValue();
-        int shortUuid = shortUuidFromUuid(ch.getUuid());
+        boolean sensitive = isSensitivePayload(ch.getUuid());
         Operation op = current;
         if (op == null || op.kind != Operation.KIND_NOTIFY || !operationMatchesCharacteristic(op, ch)) {
-            log("notifyLate " + ch.getUuid() + " len=" + (value == null ? 0 : value.length) + " hex=" + hex(value, 48));
+            log("notifyLate " + ch.getUuid() + " len=" + (value == null ? 0 : value.length)
+                    + (sensitive ? " payload=<redacted>" : " hex=" + hex(value, 48)));
             return;
         }
         if (value == null) {
             value = new byte[0];
         }
         notifyPackets++;
+        if (sensitive) {
+            log("notifyPacket " + op.name + " #" + notifyPackets + " len=" + value.length + " payload=<redacted>");
+            return;
+        }
         writeNotifyPacket(value);
         if (notifyPackets <= 20 || notifyPackets % 100 == 0) {
             log("notifyPacket " + op.name + " #" + notifyPackets + " len=" + value.length + " hex=" + hex(value, 64) + decodeLiveEeg(value));
@@ -1448,14 +1487,16 @@ public class MainActivity extends Activity {
             return;
         }
         byte[] value = ch.getValue();
-        log("readResult " + op.name + " status=" + status + " len=" + (value == null ? 0 : value.length) + " hex=" + hex(value, 96));
+        boolean sensitive = isSensitivePayload(ch.getUuid());
+        log("readResult " + op.name + " status=" + status + " len=" + (value == null ? 0 : value.length)
+                + (sensitive ? " payload=<redacted>" : " hex=" + hex(value, 96)));
         if (status == BluetoothGatt.GATT_SUCCESS && isFragmentRead(op) && value != null && handleFragmentRead(op, ch, value)) {
             return;
         }
         if (status == BluetoothGatt.GATT_SUCCESS && isLongRead(op) && value != null && handleLongRead(op, ch, value)) {
             return;
         }
-        if (value != null && value.length > 0) {
+        if (!sensitive && value != null && value.length > 0) {
             logDecoded(op, value);
         }
         current = null;
@@ -1618,14 +1659,20 @@ public class MainActivity extends Activity {
 
     private void finishLongRead(Operation op) {
         byte[] payload = op.longReadBuffer == null ? new byte[0] : op.longReadBuffer.toByteArray();
-        log("longResult " + op.name + " expected=" + op.longReadExpected + " actual=" + payload.length + " hex=" + hex(payload, 160));
-        savePayload(op.name, payload);
-        if (payload.length <= 4096) {
-            log("  b64=" + android.util.Base64.encodeToString(payload, android.util.Base64.NO_WRAP));
+        boolean sensitive = isSensitivePayload(operationUuid(op));
+        log("longResult " + op.name + " expected=" + op.longReadExpected + " actual=" + payload.length
+                + (sensitive ? " payload=<redacted>" : " hex=" + hex(payload, 160)));
+        if (!sensitive) {
+            savePayload(op.name, payload);
+            if (payload.length <= 4096) {
+                log("  b64=" + android.util.Base64.encodeToString(payload, android.util.Base64.NO_WRAP));
+            } else {
+                log("  b64 omitted len=" + payload.length);
+            }
+            logLongDecoded(op, payload);
         } else {
-            log("  b64 omitted len=" + payload.length);
+            log("  sensitive payload not saved");
         }
-        logLongDecoded(op, payload);
         current = null;
         handler.postDelayed(new Runnable() {
             @Override
@@ -1672,7 +1719,6 @@ public class MainActivity extends Activity {
             try {
                 byte[] dec = aesDecrypt(payload);
                 log("  longAesText=" + redactSensitive(printable(dec)));
-                log("  longAesHex=" + hex(dec, 160));
                 logZipPayload(dec);
             } catch (Throwable t) {
                 log("  longAesDecrypt failed: " + t.getClass().getSimpleName() + ": " + t.getMessage());
@@ -1787,7 +1833,6 @@ public class MainActivity extends Activity {
             try {
                 byte[] dec = aesDecrypt(value);
                 log("  aesText=" + redactSensitive(printable(dec)));
-                log("  aesHex=" + hex(dec, 160));
             } catch (Throwable t) {
                 log("  aesDecrypt failed: " + t.getClass().getSimpleName() + ": " + t.getMessage());
             }
@@ -1826,16 +1871,16 @@ public class MainActivity extends Activity {
         return bb.array();
     }
 
-    private byte[] firmwareUpdatePayload(int value) {
-        ByteBuffer bb = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
-        bb.putInt(value);
-        bb.putInt(2);
-        return bb.array();
-    }
-
     private byte[] intPayload(int value) {
         ByteBuffer bb = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
         bb.putInt(value);
+        return bb.array();
+    }
+
+    private byte[] mobileVersionPayload() {
+        ByteBuffer bb = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
+        bb.putInt(mobileVersionCode);
+        bb.putInt(mobileVersionPlatform);
         return bb.array();
     }
 
@@ -1991,7 +2036,21 @@ public class MainActivity extends Activity {
     }
 
     private static String redactSensitive(String value) {
-        return value.replaceAll("(?i)(\"password\"\\s*:\\s*\")[^\"]*", "$1********");
+        return value.replaceAll("(?i)(\"password\"\\s*:\\s*\")(?:\\\\.|[^\"\\\\])*", "$1********");
+    }
+
+    private boolean isSensitivePayload(UUID uuid) {
+        switch (shortUuidFromUuid(uuid)) {
+            case 0xd101: // Nearby Wi-Fi network names.
+            case 0xd103: // Wi-Fi configuration, including credentials.
+            case 0xd901: // User identifier.
+            case 0xd902: // User-provided server URLs.
+            case 0xd903: // Device identity.
+            case 0xd905: // Server password.
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static String hex(byte[] data, int limit) {
